@@ -153,6 +153,10 @@ produce something visible in a single run — not a fleet, not a scheduled
 job. The point is to close the loop between "these facts are true" and "this
 output is grounded in them" while the seeding is fresh.
 
+Start from its blueprint. On the connector route, `list_blueprints` then
+`get_blueprint` list the facts the agent needs and its Config and Playbook
+templates; "An agent's own stack" in `writing-facts.md` says where they go.
+
 ## Rules that apply throughout
 
 - Plan before writing, every time. If asked to skip it, compress the plan to

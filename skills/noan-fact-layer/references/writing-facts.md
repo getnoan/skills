@@ -116,6 +116,18 @@ absence, and either escalates everything or guesses. Only `Company` is in a new
 project: add `Products and Services`, `Agent Rules`, `Target Market`,
 `Brand Guidelines`, `Customer Policies` and `Strategy` as described above.
 
+### An agent's own stack
+
+Each agent gets a stack titled `<agent name> Agent`, like `Support Agent`,
+with two blocks: `<agent name> Agent Config` (subtype `Agent/config`: what it
+does and what it grounds on) and `<agent name> Agent Playbook` (subtype
+`Agent/playbook`: how it handles each situation it meets). The block titles
+match the templates' headings. Write both from the agent's blueprint. On the
+connector route, `list_blueprints` then `get_blueprint` return the facts the
+agent needs and its Config and Playbook templates. Write the facts it needs
+first, then fill the templates. If no blueprint fits, `get_setup_guide` with
+topic `custom-agent` says how to build the agent.
+
 ## Custom is the normal path
 
 Managed stacks are a starting map of what most businesses share. A real business
