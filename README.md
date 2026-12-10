@@ -26,8 +26,9 @@ Source and options: [getnoan/wizard](https://github.com/getnoan/wizard).
 
 **Claude, ChatGPT and other chat apps:** no key and no terminal. Add NOAN as a connector in
 the app — address `https://mcp.getnoan.com/mcp`, then sign in with your NOAN account — and give
-the app this skill wherever it takes skills or project instructions. The skill notices it is
-connected through tools and follows [`references/connector.md`](skills/noan-fact-layer/references/connector.md);
+the app this skill wherever it takes skills or project instructions. For several projects, add
+one connector per project, with the address shown in each project's Settings > API. The skill
+notices it is connected through tools and follows [`references/connector.md`](skills/noan-fact-layer/references/connector.md);
 your Google Drive or Notion connectors in the same app are how it reads your existing documents.
 
 **Just the skills, any agent:**
