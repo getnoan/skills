@@ -5,7 +5,10 @@ Read this when NOAN reaches you as **tools** rather than as a key: `get_me`,
 in your tool list. That is how Claude, ChatGPT and other chat apps connect: the
 user adds NOAN as a connector (address `https://mcp.getnoan.com/mcp`) and signs
 in with their NOAN account. Coding assistants set up by the wizard get the same
-tools.
+tools. A connection works on the one project picked at sign-in. To use several
+projects, the user adds one connector per project, each with the address shown
+in that project's Settings > API (`https://mcp.getnoan.com/mcp?project=<slug>`),
+so there is no need to disconnect to switch.
 
 Everything in SKILL.md about **what** to do still holds — ground before
 generating, never fabricate, one truth one home, confirm writes first, and the
