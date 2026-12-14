@@ -255,6 +255,13 @@ history is kept. Never create a second asset to update an existing one.
 `createPrompt` is provenance — when content comes from a generation flow, store
 the prompt that produced it.
 
+A new asset or version is a **draft**: it is not live until it is published,
+and a published asset stays live on its published version while you edit it.
+Publishing puts content in front of people outside the workspace, such as a
+website's readers, so publish only when the user asks for it to go live. Anything
+that shows live content reads `publishedVersion` with `status=published`, never
+`activeVersion`.
+
 ## Errors
 
 `400` bad body (fix, don't retry) · `401` bad key (stop) · `403` key lacks

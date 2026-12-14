@@ -175,6 +175,38 @@ const methodsOf = (p) =>
 
 function specChecks() {
   check(
+    "assets are drafts until published, and live content is publishedVersion",
+    [
+      ["skill", "A new asset or version is a **draft**"],
+      ["skill", "reads `publishedVersion` with `status=published`"],
+    ],
+    () => {
+      assert(
+        methodsOf("/assets/{assetId}/publish").includes("post"),
+        "POST /assets/{assetId}/publish is gone",
+      );
+      const status = (spec.paths["/assets"]?.get?.parameters ?? [])
+        .map((x) =>
+          x.$ref ? spec.components.parameters[x.$ref.split("/").pop()] : x,
+        )
+        .find((x) => x?.name === "status");
+      assert(
+        status?.schema?.enum?.includes("published"),
+        "GET /assets has no status=published filter",
+      );
+      const schemas = spec.components?.schemas ?? {};
+      assert(
+        schemas.Asset?.properties?.publishedVersion,
+        "Asset has no publishedVersion",
+      );
+      assert(
+        schemas.CreateAssetVersionRequest?.properties?.publish,
+        "a version write no longer takes publish",
+      );
+      return "publish route, status filter, publishedVersion and publish-on-write all in the spec";
+    },
+  );
+  check(
     "no DELETE anywhere, and no PATCH/PUT on stacks, blocks or facts",
     [
       ["writing", "There is no move, and no delete."],
