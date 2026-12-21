@@ -23,23 +23,26 @@ const task = (over = {}) => ({
   ...over,
 });
 
-// A board is { backlog: [...], "in-progress": [...] }; every other route 404s so
-// an unexpected call is loud rather than silently fine.
-function harness(board) {
+// A board is { null: [...], backlog: [...], "in-progress": [...] }, a missing
+// column reads empty; every other route 404s so an unexpected call is loud.
+function harness(board, tags = [{ id: "tag-nh", name: "needs-human" }]) {
   return `
     const calls = [];
     globalThis.fetch = async (url, init = {}) => {
       const u = String(url);
       const method = init.method ?? "GET";
-      calls.push(method + " " + u.replace(/^https?:\\/\\/[^/]+/, ""));
+      calls.push(method + " " + u.replace(/^https?:\\/\\/[^/]+/, "") + (init.body ? " " + init.body : ""));
       const json = (body, status = 200) =>
         new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
       if (u.includes("/me")) return json(${JSON.stringify(ME)});
       const board = ${JSON.stringify(board)};
-      for (const status of Object.keys(board)) {
-        if (u.includes("status=" + status)) {
-          return json({ meta: { totalItems: board[status].length, hasNext: false }, items: board[status] });
-        }
+      const status = /status=([^&]+)/.exec(u)?.[1];
+      if (method === "GET" && status) {
+        const items = board[status] ?? [];
+        return json({ meta: { totalItems: items.length, hasNext: false }, items });
+      }
+      if (method === "GET" && u.includes("/tags")) {
+        return json({ meta: { hasNext: false }, items: ${JSON.stringify(tags)} });
       }
       if (method === "POST" && u.endsWith("/tasks")) return json({ task: { id: "t-new" } }, 201);
       if (method === "PATCH" || method === "PUT") return new Response(null, { status: 204 });
@@ -50,11 +53,12 @@ function harness(board) {
   `;
 }
 
-function run(board, env = {}) {
-  const res = spawnSync(process.execPath, ["--input-type=module", "-e", harness(board)], {
+function run(board, env = {}, tags) {
+  const res = spawnSync(process.execPath, ["--input-type=module", "-e", harness(board, tags)], {
     env: {
       ...process.env,
       NOAN_TASK_API_KEY: "stub",
+      NOAN_TASK_ASSIGNEE_ID: "person-1",
       FAILURES: "descriptions are absent from every read schema",
       ISSUE_URL: "https://example.invalid/issues/1",
       RUN_URL: "https://example.invalid/runs/1",
@@ -65,7 +69,8 @@ function run(board, env = {}) {
     encoding: "utf8",
   });
   const calls = JSON.parse(/CALLS (\[.*\])/.exec(res.stdout ?? "")?.[1] ?? "[]");
-  return { ...res, calls, writes: calls.filter((c) => !c.startsWith("GET ")) };
+  const writes = calls.filter((c) => !c.startsWith("GET "));
+  return { ...res, calls, writes, paths: writes.map((w) => w.split(" ").slice(0, 2).join(" ")) };
 }
 
 let failures = 0;
@@ -81,7 +86,7 @@ const check = (name, cond, detail) => {
 let r = run({ backlog: [task()], "in-progress": [] });
 check(
   "refreshes an open task in backlog",
-  r.status === 0 && r.writes.length === 1 && r.writes[0] === "PATCH /v1/tasks/t-drift",
+  r.status === 0 && r.paths.length === 1 && r.paths[0] === "PATCH /v1/tasks/t-drift",
   `writes were ${JSON.stringify(r.writes)}`,
 );
 
@@ -89,7 +94,7 @@ check(
 r = run({ backlog: [], "in-progress": [task({ status: "in-progress" })] });
 check(
   "refreshes an open task someone has started",
-  r.status === 0 && r.writes.length === 1 && r.writes[0] === "PATCH /v1/tasks/t-drift",
+  r.status === 0 && r.paths.length === 1 && r.paths[0] === "PATCH /v1/tasks/t-drift",
   `writes were ${JSON.stringify(r.writes)}`,
 );
 
@@ -98,8 +103,35 @@ r = run({ backlog: [task({ completed: true, status: "backlog" })], "in-progress"
 check(
   "files a new task when the previous one is done",
   r.status === 0 &&
-    r.writes.includes("POST /v1/tasks") &&
-    r.writes.includes("PUT /v1/tasks/t-new/assignees"),
+    r.paths.includes("POST /v1/tasks") &&
+    r.writes.includes('PUT /v1/tasks/t-new/assignees {"assigneeIds":["person-1"]}'),
+  `writes were ${JSON.stringify(r.writes)}`,
+);
+
+// A task someone moved to Needs Human is still the open one.
+r = run({ null: [task({ status: null })], backlog: [], "in-progress": [] });
+check(
+  "refreshes an open task in Needs Human",
+  r.status === 0 && r.paths.length === 1 && r.paths[0] === "PATCH /v1/tasks/t-drift",
+  `writes were ${JSON.stringify(r.writes)}`,
+);
+
+// A new task lands in Needs Human: no status on the create, then the tag.
+r = run({ backlog: [task({ completed: true })] });
+const create = r.writes.find((w) => w.startsWith("POST /v1/tasks "));
+check(
+  "files a new task in Needs Human with the needs-human tag",
+  r.status === 0 &&
+    create && !("status" in JSON.parse(create.slice("POST /v1/tasks ".length))) &&
+    r.writes.includes('PUT /v1/tasks/t-new/tags {"tagIds":["tag-nh"]}'),
+  `writes were ${JSON.stringify(r.writes)}`,
+);
+
+// A workspace without the tag still gets the task.
+r = run({ backlog: [task({ completed: true })] }, {}, []);
+check(
+  "files untagged when the workspace has no needs-human tag",
+  r.status === 0 && r.paths.includes("POST /v1/tasks") && !r.paths.includes("PUT /v1/tasks/t-new/tags"),
   `writes were ${JSON.stringify(r.writes)}`,
 );
 
@@ -107,7 +139,7 @@ check(
 r = run({ backlog: [task()], "in-progress": [] }, { KIND: "config" });
 check(
   "a config report does not reuse the drift task",
-  r.status === 0 && r.writes.includes("POST /v1/tasks"),
+  r.status === 0 && r.paths.includes("POST /v1/tasks"),
   `writes were ${JSON.stringify(r.writes)}`,
 );
 
@@ -117,6 +149,14 @@ check(
   "refuses to file against a board it cannot see",
   r.status !== 0 && /entirely empty board/.test(r.stderr ?? ""),
   `exit ${r.status}, stderr ${(r.stderr ?? "").split("\n")[0]}`,
+);
+
+// An agent's key must not assign the task to the agent.
+r = run({ backlog: [task({ completed: true })] }, { NOAN_TASK_ASSIGNEE_ID: "" });
+check(
+  "refuses to file without someone to assign",
+  r.status !== 0 && r.writes.length === 0 && /NOAN_TASK_ASSIGNEE_ID/.test(r.stderr ?? ""),
+  `exit ${r.status}, writes ${JSON.stringify(r.writes)}`,
 );
 
 // Nothing to report is not an error.

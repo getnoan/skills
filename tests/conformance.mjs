@@ -207,29 +207,26 @@ function specChecks() {
     },
   );
   check(
-    "no DELETE anywhere, and no PATCH/PUT on stacks, blocks or facts",
+    "no DELETE, PATCH or PUT on stacks, blocks or facts",
     [
       ["writing", "There is no move, and no delete."],
       ["writing", "the original block still answers `GET /facts`"],
     ],
     () => {
-      const deletes = Object.keys(spec.paths).filter((p) =>
-        methodsOf(p).includes("delete"),
+      // Other resources have their own deletes, so only these three paths count.
+      const paths = Object.keys(spec.paths).filter((p) =>
+        /^\/(stacks|blocks|facts)(\/|$)/.test(p),
       );
-      assert(
-        deletes.length === 0,
-        `DELETE now exists on: ${deletes.join(", ")} — the merge/split guidance in writing-facts.md is out of date`,
-      );
-      for (const p of ["/stacks", "/stacks/{stackId}/blocks", "/facts"]) {
+      for (const p of paths) {
         const mutating = methodsOf(p).filter(
-          (m) => m === "patch" || m === "put",
+          (m) => m === "delete" || m === "patch" || m === "put",
         );
         assert(
           mutating.length === 0,
-          `${p} now accepts ${mutating.join("/")} — "no move, no delete" no longer holds`,
+          `${p} now accepts ${mutating.join("/")}: "no move, no delete" in writing-facts.md no longer holds`,
         );
       }
-      return "no DELETE; no PATCH/PUT on stacks, blocks, facts";
+      return `no DELETE, PATCH or PUT on ${paths.length} stack, block and fact paths`;
     },
   );
 
