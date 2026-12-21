@@ -241,9 +241,9 @@ Split on the axis that changes independently: truths that always move together
 belong in one block, truths that can move separately are two. That is the
 Granularity test above, applied to a block that has outgrown itself.
 
-**There is no move, and no delete.** The API has no `DELETE` on anything and no
-`PATCH`/`PUT` on stacks, blocks or facts, so both splitting and merging are done
-by hand and neither is free:
+**There is no move, and no delete.** The API has no `DELETE`, `PATCH` or `PUT`
+on stacks, blocks or facts, so both splitting and merging are done by hand and
+neither is free:
 
 - **Splitting.** Create the new block, post the part that belongs there, then
   re-post the original block without it. The original keeps its slug and its

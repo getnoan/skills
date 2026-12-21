@@ -7,15 +7,17 @@
 // separate write-scoped key — NOAN_TASK_API_KEY. The suite's own key stays
 // read-only precisely because that job does run code from pull requests.
 //
-//   FAILURES="check one\ncheck two" ISSUE_URL=… RUN_URL=… node tests/report-drift.mjs
+//   FAILURES="check one\ncheck two" ISSUE_URL=… RUN_URL=… NOAN_TASK_ASSIGNEE_ID=… node tests/report-drift.mjs
 //   DRY_RUN=1 prints what it would write and touches nothing. That path also
-//   exercises everything the key needs — GET /me and paging GET /tasks — so it
+//   exercises everything the key needs (GET /me, paging GET /tasks, GET /tags), so it
 //   doubles as the way to prove a new key's reach before a real failure ever
 //   depends on it. GET /me reports no scope list, so testing is the only way to
 //   know what a key can reach.
 
 const BASE = process.env.NOAN_API_BASE ?? "https://api.getnoan.com/v1";
 const KEY = process.env.NOAN_TASK_API_KEY ?? "";
+// The key belongs to an agent, so the person who acts on the task is named here.
+const ASSIGNEE = process.env.NOAN_TASK_ASSIGNEE_ID ?? "";
 const DRY_RUN = process.env.DRY_RUN === "1";
 // Two kinds of bad news, kept apart end to end: the skill is wrong, or the
 // suite could not check. They have different fixes and different owners, so
@@ -38,6 +40,10 @@ if (!KEY) {
 if (!failures.length) {
   console.log("No failing checks passed in; nothing to file.");
   process.exit(0);
+}
+if (!ASSIGNEE) {
+  console.error("NOAN_TASK_ASSIGNEE_ID is not set, so nobody would be assigned. No task filed.");
+  process.exit(1);
 }
 
 async function api(path, init = {}) {
@@ -101,9 +107,9 @@ function buildDetails({ firstSeen }) {
 async function findOpenDriftTask() {
   const seen = new Map();
   let reported = 0;
-  // Both columns, because the week someone picks the task up is the week they
-  // would otherwise get a second one filed beside it.
-  for (const status of ["backlog", "in-progress"]) {
+  // Every open column, because the week someone moves the task is the week they
+  // would otherwise get a second one filed beside it. status=null is Needs Human.
+  for (const status of ["null", "backlog", "in-progress"]) {
     for (let page = 1; page <= 20; page++) {
       const body = await api(`/tasks?status=${status}&page=${page}&per_page=100`);
       reported += body.meta?.totalItems ?? 0;
@@ -128,10 +134,22 @@ async function findOpenDriftTask() {
 }
 
 const me = await api("/me");
-const assignee = me?.identity?.id;
-if (!assignee) throw new Error("GET /me returned no identity — cannot assign the task");
+if (!me?.identity?.id) throw new Error("GET /me returned no identity, so the key cannot be checked");
+
+// The board's Needs Human column is a task with no status; the tag is what agents
+// and the column's sweep read, so a task filed there carries both.
+async function findNeedsHumanTag() {
+  for (let page = 1; page <= 20; page++) {
+    const body = await api(`/tags?page=${page}&per_page=100`);
+    const tag = (body.items ?? []).find((t) => t.name === "needs-human");
+    if (tag) return tag.id;
+    if (!body.meta?.hasNext) break;
+  }
+  return null;
+}
 
 const existing = await findOpenDriftTask();
+const needsHumanTag = existing ? null : await findNeedsHumanTag();
 const singular = failures.length === 1;
 const title =
   KIND === "config"
@@ -139,8 +157,8 @@ const title =
     : `${TITLE_PREFIX} ${failures.length} claim${singular ? "" : "s"} in the public skill no longer hold${singular ? "s" : ""}`;
 
 if (DRY_RUN) {
-  console.log(existing ? `Would UPDATE task ${existing.id}` : "Would CREATE a task");
-  console.log(`  assignee: ${me.identity.email ?? assignee}`);
+  console.log(existing ? `Would UPDATE task ${existing.id}` : `Would CREATE a task in Needs Human${needsHumanTag ? ", tagged needs-human" : " (no needs-human tag found)"}`);
+  console.log(`  filed by: ${me.identity.email ?? me.identity.id}, assigned to: ${ASSIGNEE}`);
   console.log(`  title: ${title}`);
   console.log(`  details:\n${buildDetails({ firstSeen: today }).replace(/^/gm, "    ")}`);
   process.exit(0);
@@ -160,14 +178,21 @@ if (existing) {
     body: JSON.stringify({
       title,
       details: buildDetails({ firstSeen: today }),
-      status: "backlog", // omitted means null, which claims nobody is waiting
     }),
   });
   const id = created?.task?.id ?? created?.id;
   if (!id) throw new Error(`POST /tasks returned no id: ${JSON.stringify(created).slice(0, 200)}`);
   await api(`/tasks/${id}/assignees`, {
     method: "PUT",
-    body: JSON.stringify({ assigneeIds: [assignee] }),
+    body: JSON.stringify({ assigneeIds: [ASSIGNEE] }),
   });
-  console.log(`Filed drift task ${id}, assigned to ${me.identity.email ?? assignee}.`);
+  if (needsHumanTag) {
+    await api(`/tasks/${id}/tags`, {
+      method: "PUT",
+      body: JSON.stringify({ tagIds: [needsHumanTag] }),
+    });
+  } else {
+    console.log("No needs-human tag in this workspace; filed in Needs Human without it.");
+  }
+  console.log(`Filed drift task ${id} in Needs Human, assigned to ${ASSIGNEE}.`);
 }
