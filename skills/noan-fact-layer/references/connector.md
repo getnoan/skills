@@ -45,8 +45,10 @@ them.
 
 **Read the whole fact base before calling a fact missing.** `list_facts`
 returns at most `limit` facts per call, and its `offset` parameter says how to
-read the rest. SKILL.md's rule still applies: never call a
-fact missing until you have read the full fact base.
+read the rest. Each fact's content is a short preview unless `full` is true,
+so set `full` to true when a preview doesn't settle the question. SKILL.md's
+rule still applies: never call a fact missing until you have read the full
+fact base.
 
 **`search_knowledge` finds; it does not prove absence.** It is semantic and
 permission-filtered, and very short facts are not indexed at all. Use it first
@@ -55,9 +57,9 @@ before reporting a gap, and report it as "I could not find it", never "there
 is none".
 
 **`create_fact` still replaces the block wholesale**, exactly like
-`POST /facts`: read the block with `list_facts`, splice your change into the
-current content verbatim, write the full result, then re-read and diff. Two
-things to watch:
+`POST /facts`: read the block with `list_facts` and `full` set to true, splice
+your change into the current content verbatim, write the full result, then
+re-read and diff. Two things to watch:
 
 - A block already longer than `create_fact` accepts cannot be rewritten through
   the connector. Say so rather than trimming someone's fact to fit.
